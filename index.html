@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GrantWatch — consensus-verified grant milestone tracking</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --text:#e6edf3; --muted:#9da7b3;
+          --accent:#7c5cff; --ok:#2ea043; --warn:#d29922; --bad:#f85149; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+         background:var(--bg); color:var(--text); line-height:1.5; }
+  header { padding:2rem 1rem 1rem; max-width:960px; margin:0 auto; }
+  h1 { margin:0 0 .25rem; font-size:2rem; }
+  .tag { color:var(--muted); max-width:44rem; }
+  main { max-width:960px; margin:0 auto; padding:0 1rem 3rem; display:grid; gap:1rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:1rem 1.25rem; }
+  .stats { display:flex; gap:1.5rem; flex-wrap:wrap; }
+  .stats b { font-size:1.4rem; display:block; }
+  .stats span { color:var(--muted); font-size:.85rem; }
+  label { display:block; margin:.75rem 0 .25rem; font-weight:600; font-size:.9rem; }
+  input, textarea { width:100%; padding:.55rem .7rem; border-radius:8px;
+    border:1px solid var(--line); background:#0d1117; color:var(--text); font:inherit; }
+  button { margin-top:.9rem; padding:.6rem 1.2rem; border:0; border-radius:8px;
+    background:var(--accent); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--text); }
+  .row { display:flex; gap:.75rem; flex-wrap:wrap; align-items:end; }
+  .row > div { flex:1; min-width:220px; }
+  .badge { display:inline-block; padding:.1rem .6rem; border-radius:999px; font-size:.8rem; font-weight:700; }
+  .MET { background:var(--ok); color:#fff; } .PARTIAL { background:var(--warn); color:#111; }
+  .NOT_MET { background:var(--bad); color:#fff; }
+  .REGISTERED,.EVIDENCE,.ASSESSED { background:#30363d; color:var(--text); }
+  .bar { height:8px; background:#30363d; border-radius:4px; overflow:hidden; margin:.4rem 0 .2rem; }
+  .bar i { display:block; height:100%; background:var(--accent); }
+  .muted { color:var(--muted); font-size:.9rem; }
+  .mono { font-family:ui-monospace,monospace; font-size:.82rem; word-break:break-all; }
+  a { color:#a78bfa; }
+  #log { white-space:pre-wrap; font-family:ui-monospace,monospace; font-size:.82rem; }
+  .grant h3, .milestone h4 { margin:.2rem 0 .5rem; }
+  .milestone { border-top:1px solid var(--line); padding:.75rem 0 .25rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>GrantWatch</h1>
+  <p class="tag">Grant milestone tracking where the verdict is decided by GenLayer
+  consensus, not by the grantee's own status report. A grantee registers a grant and
+  its milestones with acceptance criteria locked on-chain <em>before</em> judging, then
+  submits a public evidence URL. Leader and validators independently fetch the evidence
+  and must agree on the verdict (MET / PARTIAL / NOT_MET) <em>and</em> on the progress
+  percentage. Every assessment updates the grant's public on-chain progress ledger —
+  the verification layer a grant program could gate tranche payouts on. This demo moves
+  no funds.</p>
+  <p class="muted">Live on GenLayer Studio (chain 61999, test GEN only).
+  Contract <a class="mono" href="https://explorer-studio.genlayer.com/address/0x39196F2A26820031ea84A2F076bAD5679a178af5">0x39196F2A26820031ea84A2F076bAD5679a178af5</a></p>
+</header>
+<main>
+  <section class="card">
+    <div class="stats" id="stats"><span>Loading on-chain state…</span></div>
+    <p class="muted" id="policy"></p>
+    <button class="ghost" id="refresh">Refresh from chain</button>
+  </section>
+
+  <section class="card">
+    <h2>Try the full flow</h2>
+    <p class="muted">This demo generates a throwaway Studio account in your browser and
+    funds it from the Studio faucet (test GEN, no real funds). Never paste a real
+    private key anywhere. Only the account that created a grant can add its milestones
+    and submit evidence; anyone can trigger the consensus assessment.</p>
+    <p class="muted">Your demo grantee account: <span class="mono" id="account">—</span></p>
+
+    <h3>1 · Register a grant</h3>
+    <div class="row">
+      <div><label for="granteeId">Grantee ID</label>
+        <input id="granteeId" value="grantee:whitelion.demo"></div>
+      <div><label for="program">Grant program</label>
+        <input id="program" value="Demo Grant Program"></div>
+    </div>
+    <label for="grantTitle">Grant title (max 200 chars)</label>
+    <input id="grantTitle" value="GenLayer developer onboarding grant (demo, test GEN, no real funds)">
+    <label for="summary">Summary (max 1000 chars)</label>
+    <textarea id="summary" rows="2">Demo grant tracked publicly with GrantWatch: milestones are registered with locked acceptance criteria, evidence is submitted as a public URL, and GenLayer validators assess each milestone by consensus. No funds move in this demo.</textarea>
+    <button id="createGrant">Create grant on-chain</button>
+
+    <h3>2 · Register a milestone with locked criteria</h3>
+    <div class="row">
+      <div><label for="grantId">Grant ID</label><input id="grantId" value="grant_1"></div>
+      <div><label for="msTitle">Milestone title</label>
+        <input id="msTitle" value="Publish a first-contract tutorial for new GenLayer developers"></div>
+    </div>
+    <label for="criteria">Acceptance criteria (max 1000 chars) — locked at registration</label>
+    <textarea id="criteria" rows="3">The evidence page must be a public tutorial that (1) shows an Intelligent Contract written in Python, (2) walks through deploying or interacting with that contract, and (3) gives a concrete step a new developer can follow to reproduce it.</textarea>
+    <button id="addMilestone">Add milestone</button>
+
+    <h3>3 · Submit evidence</h3>
+    <div class="row">
+      <div><label for="milestoneId">Milestone ID</label><input id="milestoneId" value="milestone_1"></div>
+      <div><label for="evidenceUrl">Evidence URL</label>
+        <input id="evidenceUrl" value="https://docs.genlayer.com/developers/intelligent-contracts/first-contract"></div>
+    </div>
+    <label for="note">Evidence note (a claim, not proof — max 500 chars)</label>
+    <input id="note" value="Tutorial published at the evidence URL: Python Intelligent Contract walkthrough with deploy steps.">
+    <button id="submitEvidence">Submit evidence</button>
+
+    <h3>4 · Consensus assesses the milestone</h3>
+    <p class="muted">Validators fetch the evidence page and judge it against the locked
+    criteria. This takes a little while — the verdict, progress percentage and reasoning
+    appear below, read back from chain state, and the grant ledger updates.</p>
+    <button id="assess">Assess milestone</button>
+    <p id="log"></p>
+  </section>
+
+  <section>
+    <h2>Grants and milestone ledger on-chain</h2>
+    <div id="grants" style="display:grid;gap:1rem"><p class="muted">Loading…</p></div>
+  </section>
+</main>
+<script src="bundle.js"></script>
+</body>
+</html>
